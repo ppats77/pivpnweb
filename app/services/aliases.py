@@ -15,7 +15,13 @@ from typing import Optional
 MAX_ALIAS = 64
 MAX_NAME = 15  # PiVPN's own limit (makeCONF.sh)
 
+_SHORT_NAME = re.compile(r"^[a-zA-Z][a-zA-Z0-9._@-]*$")
 _FILENAME_BAD = re.compile(r'[/\\:*?"<>|\x00-\x1f\x7f]')
+
+
+def valid_short_name(name: str) -> bool:
+    """PiVPN's own rules for a client name."""
+    return bool(_SHORT_NAME.match(name or "")) and len(name) <= MAX_NAME
 
 
 def _state_dir() -> Path:

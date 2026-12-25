@@ -13,7 +13,7 @@ from flask import (
 )
 
 from app.auth import authenticate, change_password, login_required
-from app.services import aliases
+from app.services import aliases, apikey
 from app.services.pivpn import (
     create_client,
     detect_vpn_protocol,
@@ -95,6 +95,10 @@ def password_change():
 @main.route("/")
 @login_required
 def dashboard():
+    return _render_dashboard()
+
+
+def _render_dashboard(**extra):
     protocol = detect_vpn_protocol()
     vpn_version = get_vpn_version()
     clients = list_clients()
@@ -110,7 +114,25 @@ def dashboard():
         expired_clients=expired_clients,
         aliases=aliases.load_aliases(),
         existing_names=[c.name for c in clients],
+        api_key_info=apikey.key_info(),
+        **extra,
     )
+
+
+@main.route("/settings/api-key", methods=["POST"])
+@login_required
+def api_key_create():
+    # Rendered directly (no redirect): the key is shown once and never stored in the session cookie.
+    response = _render_dashboard(new_api_key=apikey.create_key())
+    return response, 200, {"Cache-Control": "no-store"}
+
+
+@main.route("/settings/api-key/delete", methods=["POST"])
+@login_required
+def api_key_delete():
+    apikey.delete_key()
+    flash("API key deleted. The API is off until you create a new key.", "success")
+    return redirect(url_for("main.dashboard"))
 
 
 @main.route("/clients/new", methods=["POST"])

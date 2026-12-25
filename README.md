@@ -79,6 +79,37 @@ gunicorn --bind 0.0.0.0:8080 --workers 2 run:app
 
 Open your browser to `http://YOUR_IP:8080` and sign in with your PiVPN user credentials.
 
+## API
+
+A JSON API for scripts and assistants (e.g. an MCP server). It is **off** until you create a key:
+click the key button in the header → **Create key**. There is one key with full read/write access;
+it is shown once (only its SHA-256 is stored, in `/var/lib/pivpn-web/api_key.json`). **Replace**
+stops the old key at once, **Delete** turns the API off. The key can add VPN clients, so treat it
+like a password to your network.
+
+Send it as `Authorization: Bearer <key>`. All bodies and answers are JSON.
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/api/v1/status` | protocol, version, endpoint, port, network, DNS, client and connected counts |
+| GET | `/api/v1/clients` | all clients: `name`, `display_name`, `protocol`, `status`, `enabled`, `connected`, `connection`, `created`, `expires` |
+| GET | `/api/v1/clients/<name>` | one client |
+| POST | `/api/v1/clients` | `{"display_name": "Living Room TV"}` (short `name` optional, made from the display name) → 201 with `filename` and `config` |
+| PATCH | `/api/v1/clients/<name>` | `{"display_name": "..."}`; empty string clears it |
+| POST | `/api/v1/clients/<name>/enable`, `/disable` | turn a client on or off |
+| DELETE | `/api/v1/clients/<name>` | remove (revoke) a client |
+| GET | `/api/v1/clients/<name>/config` | `{"filename", "config"}`: the profile to import (or render as a QR code) |
+
+Errors: `400` bad input, `401` no/wrong key or API disabled, `404` unknown client, `409` name taken,
+`500` PiVPN failed (message included). Short names follow PiVPN: at most 15 characters, starting
+with a letter, only letters, digits and `. - @ _`.
+
+```sh
+curl -s -H "Authorization: Bearer $PIVPN_WEB_KEY" https://vpn.example.com/api/v1/clients
+curl -s -H "Authorization: Bearer $PIVPN_WEB_KEY" -H 'Content-Type: application/json' \
+     -d '{"display_name": "Living Room TV"}' https://vpn.example.com/api/v1/clients
+```
+
 ## Docker
 
 ```bash
