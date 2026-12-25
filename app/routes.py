@@ -13,6 +13,7 @@ from flask import (
 )
 
 from app.auth import authenticate, change_password, login_required
+from app.services import aliases
 from app.services.pivpn import (
     create_client,
     detect_vpn_protocol,
@@ -30,7 +31,7 @@ _SAFE_NAME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9._@-]*$")
 
 
 def _validate_client_name(name: str) -> bool:
-    return bool(_SAFE_NAME_RE.match(name))
+    return bool(_SAFE_NAME_RE.match(name)) and len(name) <= aliases.MAX_NAME
 
 
 @main.route("/login", methods=["GET", "POST"])
@@ -107,6 +108,8 @@ def dashboard():
         vpn_version=vpn_version,
         active_clients=active_clients,
         expired_clients=expired_clients,
+        aliases=aliases.load_aliases(),
+        existing_names=[c.name for c in clients],
     )
 
 
@@ -114,11 +117,20 @@ def dashboard():
 @login_required
 def new_client():
     name = request.form.get("name", "").strip()
+    alias = request.form.get("alias", "").strip()
     days = request.form.get("days", "1080")
     password = request.form.get("password", "")
 
+    if not name and alias:
+        name = aliases.suggest_name(alias, {c.name for c in list_clients()})
+
     if not name:
         flash("Client name is required", "error")
+        return redirect(url_for("main.dashboard"))
+
+    if len(name) > aliases.MAX_NAME:
+        flash(f"Short name '{name}' is too long: PiVPN allows at most {aliases.MAX_NAME} characters. "
+              "Use the display name for a longer one.", "error")
         return redirect(url_for("main.dashboard"))
 
     if not _validate_client_name(name):
@@ -134,7 +146,9 @@ def new_client():
 
     success, output = create_client(name, days_int, password)
     if success:
-        flash(f"Client '{name}' created successfully", "success")
+        if alias:
+            aliases.set_alias(name, alias)
+        flash(f"Client '{alias or name}' created successfully", "success")
     else:
         flash(f"Error creating client: {output}", "error")
 
@@ -176,9 +190,21 @@ def revoke(name: str):
     protocol = request.form.get("protocol", "")
     success, output = revoke_client(name, protocol)
     if success:
-        flash(f"Client '{name}' revoked", "success")
+        label = aliases.get_alias(name) or name
+        aliases.remove_alias(name)
+        flash(f"Client '{label}' revoked", "success")
     else:
         flash(f"Error revoking client: {output}", "error")
+    return redirect(url_for("main.dashboard"))
+
+
+@main.route("/clients/<name>/alias", methods=["POST"])
+@login_required
+def rename_alias(name: str):
+    if not _validate_client_name(name):
+        flash("Invalid client name", "error")
+        return redirect(url_for("main.dashboard"))
+    aliases.set_alias(name, request.form.get("alias", ""))
     return redirect(url_for("main.dashboard"))
 
 
@@ -195,7 +221,7 @@ def download(name: str):
         return redirect(url_for("main.dashboard"))
 
     ext = ".conf" if protocol == "wireguard" else ".ovpn"
-    filename = f"{name}{ext}"
+    filename = aliases.download_filename(name, aliases.get_alias(name), ext)
 
     return send_file(
         io.BytesIO(config.encode("utf-8")),

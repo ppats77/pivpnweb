@@ -330,3 +330,9 @@ a:hover { text-decoration: underline; }
   .row-main { flex-basis: 100%; }
   .row-actions { margin-left: 24px; }
 }
+
+/* ---------- Display names ---------- */
+
+.field-label { display: block; margin: 4px 0 6px; font-size: 14px; font-weight: 600; letter-spacing: -0.224px; }
+.field-label .hint { margin-left: 6px; color: var(--muted); font-weight: 400; }
+.row-title .short-name { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12px; letter-spacing: 0; }

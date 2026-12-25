@@ -54,7 +54,9 @@
                     <span class="dot {{ 'on' if live }}" title="{{ 'Connected' if live else 'Not connected' }}"></span>
                     <div class="row-text">
                         <div class="row-title">
-                            <span class="name" title="{{ client.name }}">{{ client.name }}</span>
+                            {% set display = aliases.get(client.name) %}
+                            <span class="name" title="{{ display or client.name }}">{{ display or client.name }}</span>
+                            {% if display %}<span class="meta short-name">{{ client.name }}</span>{% endif %}
                             {% if client.protocol == 'openvpn' %}
                             <span class="meta">until {{ client.expiry_date }}</span>
                             {% elif client.creation_date %}
@@ -86,6 +88,10 @@
                                 title="{{ 'Turn off' if client.enabled else 'Turn on' }}"
                                 aria-label="{{ 'Turn off' if client.enabled else 'Turn on' }} {{ client.name }}"></button>
                     </form>
+                    <button class="icon-btn js-rename" type="button" title="Rename" aria-label="Rename {{ aliases.get(client.name) or client.name }}"
+                            data-name="{{ client.name }}" data-alias="{{ aliases.get(client.name, '') }}">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>
+                    </button>
                     <a class="icon-btn" title="Download config" aria-label="Download config for {{ client.name }}"
                        href="{{ url_for('main.download', name=client.name, protocol=client.protocol) }}"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M.5 9.9a.5.5 0 0 1 .5.5v2.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2.5a.5.5 0 0 1 1 0v2.5a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-2.5a.5.5 0 0 1 .5-.5z"/><path d="M7.646 11.854a.5.5 0 0 0 .708 0l3-3a.5.5 0 0 0-.708-.708L8.5 10.293V1.5a.5.5 0 0 0-1 0v8.793L5.354 8.146a.5.5 0 1 0-.708.708l3 3z"/></svg></a>
                     <a class="icon-btn" href="#" title="View config" aria-label="View config for {{ client.name }}"
@@ -117,7 +123,9 @@
                     <span class="dot"></span>
                     <div class="row-text">
                         <div class="row-title">
-                            <span class="name" title="{{ client.name }}">{{ client.name }}</span>
+                            {% set display = aliases.get(client.name) %}
+                            <span class="name" title="{{ display or client.name }}">{{ display or client.name }}</span>
+                            {% if display %}<span class="meta short-name">{{ client.name }}</span>{% endif %}
                             <span class="meta">expired {{ client.expiry_date }}</span>
                         </div>
                     </div>
@@ -144,8 +152,12 @@
 <div id="popup-overlay" class="sheet-overlay hidden"></div>
 <div id="popup" class="sheet hidden" role="dialog" aria-labelledby="popup-title">
     <h3 id="popup-title">New Client</h3>
-    <form onsubmit="return checkName()" action="{{ url_for('main.new_client') }}" method="POST" id="form">
-        <input class="field" type="text" id="name" name="name" placeholder="Name" autocapitalize="none" required>
+    <form onsubmit="return checkName()" action="{{ url_for('main.new_client') }}" method="POST" id="form"
+          data-existing='{{ existing_names | tojson }}'>
+        <label class="field-label" for="alias">Display name</label>
+        <input class="field" type="text" id="alias" name="alias" maxlength="64" placeholder="e.g. Living Room TV" autocomplete="off">
+        <label class="field-label" for="name">Short name <span class="hint">for PiVPN: max 15, no spaces</span></label>
+        <input class="field" type="text" id="name" name="name" maxlength="15" placeholder="living-room-tv" autocapitalize="none" autocomplete="off" required>
         {% if protocol != 'wireguard' %}
         <input class="field" type="number" id="days" name="days" min="1" max="3650" placeholder="Days (cert validity)" required>
         <input class="field" type="password" id="password" name="password" placeholder="Password (optional)">
@@ -168,6 +180,20 @@
     </div>
 </div>
 
+{# Rename (display name) sheet #}
+<div id="alias-overlay" class="sheet-overlay hidden"></div>
+<div id="alias-popup" class="sheet hidden" role="dialog" aria-labelledby="alias-title">
+    <h3 id="alias-title">Rename</h3>
+    <form method="POST" id="alias-form" action="">
+        <label class="field-label" for="alias-input">Display name <span class="hint" id="alias-short"></span></label>
+        <input class="field" type="text" id="alias-input" name="alias" maxlength="64" autocomplete="off">
+        <div class="sheet-actions">
+            <button class="btn-secondary" id="close-alias-form" type="button">Close</button>
+            <button class="btn-primary" type="submit">Save</button>
+        </div>
+    </form>
+</div>
+
 {# Password change sheet #}
 <div id="password-overlay" class="sheet-overlay hidden"></div>
 <div id="password-popup" class="sheet hidden" role="dialog" aria-labelledby="password-title">
@@ -184,6 +210,7 @@
 </div>
 
 <script src="{{ url_for('static', filename='js/show-form.js') }}"></script>
+<script src="{{ url_for('static', filename='js/aliases.js') }}"></script>
 <script>
 function viewConfig(name, protocol) {
     fetch('/clients/' + encodeURIComponent(name) + '/config?protocol=' + encodeURIComponent(protocol))
