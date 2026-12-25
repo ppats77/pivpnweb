@@ -67,3 +67,12 @@ def test_dashboard_keeps_every_form_action(client):
             assert (f'action="/clients/{c.name}/enable"' in html
                     or f'action="/clients/{c.name}/disable"' in html), c.name
             assert f'href="/clients/{c.name}/download' in html, c.name
+
+
+def test_empty_list_still_offers_new_client(client, monkeypatch):
+    from app import routes
+    monkeypatch.setattr(routes, "list_clients", lambda: [], raising=False)
+    monkeypatch.setattr(pivpn, "list_clients", lambda: [])
+    html = logged_in(client).get("/").get_data(as_text=True)
+    assert "No clients yet." in html
+    assert has_id(html, "show-form1")
