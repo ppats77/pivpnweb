@@ -76,3 +76,46 @@ def test_empty_list_still_offers_new_client(client, monkeypatch):
     html = logged_in(client).get("/").get_data(as_text=True)
     assert "No clients yet." in html
     assert has_id(html, "show-form1")
+
+
+def _handler_attrs(html):
+    """Every onclick/onsubmit value as a browser would parse it."""
+    from html.parser import HTMLParser
+
+    found = []
+
+    class P(HTMLParser):
+        def handle_starttag(self, tag, attrs):
+            for k, v in attrs:
+                if k in ("onclick", "onsubmit") and v:
+                    found.append((k, v))
+
+    P().feed(html)
+    return found
+
+
+def test_inline_handlers_are_not_cut_short_by_client_names(client):
+    """tojson does not escape double quotes, so it must not sit in a double-quoted attribute.
+    A cut-short handler means 'View config' does nothing and Remove deletes without asking."""
+    html = logged_in(client).get("/").get_data(as_text=True)
+    handlers = _handler_attrs(html)
+    names = [c.name for c in pivpn.list_clients() if c.status != "revoked"]
+    for name in names:
+        literal = '"%s"' % name
+        assert any(k == "onclick" and v.startswith("viewConfig(") and literal in v
+                   for k, v in handlers if "viewConfig" in v) or name in [
+            c.name for c in pivpn.list_clients() if c.status == "expired"], f"view config for {name}"
+        assert any(k == "onsubmit" and v.startswith("return confirm(") and literal in v and v.rstrip().endswith(")")
+                   for k, v in handlers), f"remove confirmation for {name}"
+
+
+def test_openvpn_new_client_form_keeps_its_extra_fields(client):
+    html = logged_in(client).get("/").get_data(as_text=True)
+    assert has_id(html, "days") and 'name="days"' in html
+    assert 'name="protocol"' in html
+
+
+def test_no_apple_name_anywhere_in_served_pages(client):
+    for path in ("/login",):
+        assert "apple" not in client.get(path).get_data(as_text=True).lower()
+    assert "apple" not in logged_in(client).get("/").get_data(as_text=True).lower()
