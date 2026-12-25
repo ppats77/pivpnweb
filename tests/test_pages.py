@@ -119,3 +119,12 @@ def test_no_apple_name_anywhere_in_served_pages(client):
     for path in ("/login",):
         assert "apple" not in client.get(path).get_data(as_text=True).lower()
     assert "apple" not in logged_in(client).get("/").get_data(as_text=True).lower()
+
+
+def test_footer_links_only_to_the_project_repo(client):
+    pages = [client.get("/login").get_data(as_text=True),
+             logged_in(client).get("/").get_data(as_text=True)]
+    for html in pages:
+        assert 'href="https://github.com/ppats77/pivpnweb"' in html
+        assert "pivpn.io" not in html
+        assert "g8998" not in html
